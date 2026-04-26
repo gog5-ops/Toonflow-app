@@ -1,6 +1,6 @@
 import { Socket } from "socket.io";
-import { tool } from "ai";
 import { z } from "zod";
+import { tool, jsonSchema } from "ai";
 import u from "@/utils";
 import Memory from "@/utils/agent/memory";
 import { createSkillTools, parseFrontmatter, scanSkills, useSkill } from "@/utils/agent/skillsTools";
@@ -61,8 +61,10 @@ export async function runDecisionAI(ctx: AgentContext) {
     videoMode = projectInfo.mode ?? "";
   }
   const isRef = Array.isArray(videoMode) ? true : false;
+  // console.log("%c Line:64 🍯 isRef", "background:#b03734", isRef);
   // const findData = models.find((i: any) => i.modelName == videoModelName);
   // const isRef = findData.mode.every((i: any) => Array.isArray(i));
+  console.log("%c Line:67 🍪 isRef", "background:#fca650", isRef);
   const modelInfo = `项目使用的模型如下：\n图像模型：${imageModelName}\n视频模型：${videoModelName}\n多参：${isRef ? "是" : "否"}`;
 
   const mem = buildMemPrompt(await memory.get(text));
@@ -136,9 +138,11 @@ async function createSubAgent(parentCtx: AgentContext) {
     return fullResponse;
   }
 
-  const promptInput = z.object({
-    prompt: z.string().describe("交给子Agent的任务简约描述，100字以内"),
-  });
+  const promptInput = z
+    .object({
+      prompt: z.string().describe("交给子Agent的任务简约描述，100字以内"),
+    })
+    .toJSONSchema();
 
   const projectInfo = await u.db("o_project").where("id", resTool.data.projectId).first();
   if (!projectInfo) throw new Error(`项目不存在，ID: ${resTool.data.projectId}`);
@@ -148,8 +152,16 @@ async function createSubAgent(parentCtx: AgentContext) {
   const [id, videoModelName] = projectInfo.videoModel!.split(/:(.+)/);
   const models = await u.vendor.getModelList(id);
   if (!models.length) throw new Error(`项目使用的模型不存在，ID: ${projectInfo.videoModel}`);
-  const findData = models.find((i: any) => i.modelName == videoModelName);
-  const isRef = findData.mode.every((i: any) => Array.isArray(i));
+  // const findData = models.find((i: any) => i.modelName == videoModelName);
+  // console.log("%c Line:153 🍿 findData.mode", "background:#93c0a4", findData.mode);
+  let videoMode = "";
+  try {
+    videoMode = JSON.parse(projectInfo.mode ?? "");
+  } catch (e) {
+    videoMode = projectInfo.mode ?? "";
+  }
+  const isRef = Array.isArray(videoMode) ? true : false;
+  console.log("%c Line:153 🥤 isRef", "background:#42b983", isRef);
   const modelInfo = `项目使用的模型如下：\n图像模型：${imageModelName}\n视频模型：${videoModelName}\n多参：${isRef ? "是" : "否"}`;
 
   // const run_sub_agent_execution = tool({
@@ -185,7 +197,7 @@ async function createSubAgent(parentCtx: AgentContext) {
   //衍生资产分析与信息写入
   const run_sub_agent_derive_assets = tool({
     description: "运行执行subAgent来完成衍生资产分析与信息写入相关任务",
-    inputSchema: promptInput,
+    inputSchema: jsonSchema<{ prompt: string }>(promptInput),
     execute: async ({ prompt }) => {
       const skill = path.join(u.getPath("skills"), "production_execution_derive_assets.md");
       const systemPrompt = await fs.promises.readFile(skill, "utf-8");
@@ -207,7 +219,7 @@ async function createSubAgent(parentCtx: AgentContext) {
   //衍生资产图片生成
   const run_sub_agent_generate_assets = tool({
     description: "运行执行subAgent来完成衍生资产图片生成相关任务",
-    inputSchema: promptInput,
+    inputSchema: jsonSchema<{ prompt: string }>(promptInput),
     execute: async ({ prompt }) => {
       const skill = path.join(u.getPath("skills"), "production_execution_generate_assets.md");
       const systemPrompt = await fs.promises.readFile(skill, "utf-8");
@@ -229,7 +241,7 @@ async function createSubAgent(parentCtx: AgentContext) {
   //拍摄计划
   const run_sub_agent_director_plan = tool({
     description: "运行执行subAgent来完成导演规划相关任务",
-    inputSchema: promptInput,
+    inputSchema: jsonSchema<{ prompt: string }>(promptInput),
     execute: async ({ prompt }) => {
       const skill = path.join(u.getPath("skills"), "production_execution_director_plan.md");
       const systemPrompt = await fs.promises.readFile(skill, "utf-8");
@@ -254,7 +266,7 @@ async function createSubAgent(parentCtx: AgentContext) {
   //分镜图生成
   const run_sub_agent_storyboard_gen = tool({
     description: "运行执行subAgent来完成分镜图生成相关任务",
-    inputSchema: promptInput,
+    inputSchema: jsonSchema<{ prompt: string }>(promptInput),
     execute: async ({ prompt }) => {
       const skill = path.join(u.getPath("skills"), "production_execution_storyboard_gen.md");
       const systemPrompt = await fs.promises.readFile(skill, "utf-8");
@@ -288,13 +300,13 @@ async function createSubAgent(parentCtx: AgentContext) {
   //分镜面板写入
   const run_sub_agent_storyboard_panel = tool({
     description: "运行执行subAgent来完成分镜面板写入相关任务",
-    inputSchema: promptInput,
+    inputSchema: jsonSchema<{ prompt: string }>(promptInput),
     execute: async ({ prompt }) => {
       const skill = path.join(u.getPath("skills"), "production_execution_storyboard_panel.md");
       const systemPrompt = await fs.promises.readFile(skill, "utf-8");
 
       const addPrompt =
-        "\n你必须使用如下XML格式写入工作区：\n```\n<storyboardItem videoDesc='视频描述' prompt=提示词内容 track='分组' duration='视频推荐时间' associateAssetsIds='[该分镜所需的资产ID列表]'></storyboardItem>\n```";
+        "\n你必须使用如下XML格式写入工作区：\n```\n<storyboardItem videoDesc='视频描述' prompt=提示词内容 track='分组' shouldGenerateImage='true/false' duration='视频推荐时间' associateAssetsIds='[该分镜所需的资产ID列表]'></storyboardItem>\n```";
 
       return runAgent({
         key: "productionAgent:storyboardPanelAgent",
@@ -314,7 +326,7 @@ async function createSubAgent(parentCtx: AgentContext) {
   //分镜表写入
   const run_sub_agent_storyboard_table = tool({
     description: "运行执行subAgent来完成分镜表构建相关任务",
-    inputSchema: promptInput,
+    inputSchema: jsonSchema<{ prompt: string }>(promptInput),
     execute: async ({ prompt }) => {
       const skill = path.join(u.getPath("skills"), "production_execution_storyboard_table.md");
       const systemPrompt = await fs.promises.readFile(skill, "utf-8");
@@ -338,7 +350,7 @@ async function createSubAgent(parentCtx: AgentContext) {
 
   const run_sub_agent_supervision = tool({
     description: "运行监督层subAgent执行独立任务，完成后返回结果",
-    inputSchema: promptInput,
+    inputSchema: jsonSchema<{ prompt: string }>(promptInput),
     execute: async ({ prompt }) => {
       const skill = path.join(u.getPath("skills"), "production_agent_supervision.md");
       const systemPrompt = await fs.promises.readFile(skill, "utf-8");

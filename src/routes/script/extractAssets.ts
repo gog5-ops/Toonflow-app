@@ -4,7 +4,7 @@ import { z } from "zod";
 import { error, success } from "@/lib/responseFormat";
 import { validateFields } from "@/middleware/middleware";
 import { useSkill } from "@/utils/agent/skillsTools";
-import { tool } from "ai";
+import { tool, jsonSchema } from "ai";
 import { o_script } from "@/types/database";
 
 const router = express.Router();
@@ -130,10 +130,13 @@ export default router.post(
         }
       }
 
+      // 去重：相同 scriptId + assetId 只保留一条
+      const uniqueRows = [...new Map(scriptAssetRows.map((r) => [`${r.scriptId}_${r.assetId}`, r])).values()];
+
       // 先删除本批 scriptId 的旧关联，再插入新的
       await u.db("o_scriptAssets").whereIn("scriptId", batchScriptIds).delete();
-      if (scriptAssetRows.length) {
-        await u.db("o_scriptAssets").insert(scriptAssetRows);
+      if (uniqueRows.length) {
+        await u.db("o_scriptAssets").insert(uniqueRows);
       }
 
       // 本批成功的剧本状态更新为 1（成功）
@@ -182,16 +185,19 @@ export default router.post(
         try {
           const resultTool = tool({
             description: "返回结果时必须调用这个工具",
-            inputSchema: z.object({
-              newAssets: z
-                .array(NewAssetSchema)
-                .describe("新发现的资产列表（不在已有资产列表中的），需要完整的 prompt、name、desc、type 和使用该资产的 scriptIds"),
-              existingAssetRefs: z
-                .array(ExistingAssetRefSchema)
-                .describe("已有资产的引用列表（在已有资产列表中已存在的），只需给出资产名称和使用该资产的 scriptIds"),
-            }),
+            inputSchema: jsonSchema<{ newAssets: NewAsset[]; existingAssetRefs: ExistingAssetRef[] }>(
+              z
+                .object({
+                  newAssets: z
+                    .array(NewAssetSchema)
+                    .describe("新发现的资产列表（不在已有资产列表中的），需要完整的 prompt、name、desc、type 和使用该资产的 scriptIds"),
+                  existingAssetRefs: z
+                    .array(ExistingAssetRefSchema)
+                    .describe("已有资产的引用列表（在已有资产列表中已存在的），只需给出资产名称和使用该资产的 scriptIds"),
+                })
+                .toJSONSchema(),
+            ),
             execute: async ({ newAssets, existingAssetRefs }) => {
-              console.log("[tools] extractAssets result", { newAssets, existingAssetRefs });
               if (newAssets?.length) collectedNew = newAssets;
               if (existingAssetRefs?.length) collectedExisting = existingAssetRefs;
               return "无需回复用户任何内容";
