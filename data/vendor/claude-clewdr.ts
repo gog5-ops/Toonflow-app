@@ -135,10 +135,10 @@ const vendor: VendorConfig = {
     baseUrl: "http://clewdr:8484/code/v1",
   },
   models: [
-    { name: "Claude Sonnet 4.5", modelName: "claude-sonnet-4-5-20250929", type: "text", think: false },
-    { name: "Claude Opus 4.5", modelName: "claude-opus-4-5-20251101", type: "text", think: false },
-    { name: "Claude Haiku 4.5", modelName: "claude-haiku-4-5-20251001", type: "text", think: false },
-    { name: "Claude Sonnet 4.5 Thinking", modelName: "claude-sonnet-4-5-20250929", type: "text", think: true },
+    { name: "Claude Sonnet 4.6", modelName: "claude-sonnet-4-6", type: "text", think: false },
+    { name: "Claude Haiku 4.5", modelName: "claude-haiku-4-5", type: "text", think: false },
+    { name: "Claude Opus 4.6", modelName: "claude-opus-4-6", type: "text", think: false },
+    { name: "Claude Opus 4.7", modelName: "claude-opus-4-7", type: "text", think: false },
   ],
 };
 
