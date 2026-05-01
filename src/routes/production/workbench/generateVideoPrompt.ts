@@ -78,6 +78,7 @@ export default router.post(
           shouldGenerateImage: item.shouldGenerateImage,
         });
     }
+
     const [id, modelData] = model.split(/:(.+)/);
     const projectData = await u.db("o_project").select("*").where({ id: projectId }).first();
     const videoPrompt = await u.db("o_prompt").where("type", "videoPromptGeneration").first();
@@ -91,7 +92,7 @@ export default router.post(
     const visualManual = u.getArtPrompt(artStyle, "art_skills", "art_storyboard_video");
     const content = `
           **模型名称**：${modelData},
-          **资产信息**（角色、场景、道具):${assets
+          **资产信息**（角色、场景、道具、音频):${assets
         .filter((i) => i.filePath)
         .map((i) => `[${i.id},${i.type},${i.name}]`)
         .join("，")},
