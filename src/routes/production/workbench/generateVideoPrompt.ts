@@ -19,7 +19,7 @@ export default router.post(
       }),
     ),
     model: z.string(),
-    mode: z.string(),
+    mode: z.string().optional(),
   }),
   async (req, res) => {
     const { trackId, projectId, info, model, mode } = req.body;
@@ -81,6 +81,21 @@ export default router.post(
           shouldGenerateImage: item.shouldGenerateImage,
         });
     }
+    // 从分镜关联的资产ID中自动补充未在 info 中显式传入的资产
+    const allAssociateAssetIds = [...new Set(storyboard.flatMap((s) => s.associateAssetsIds || []))];
+    const existingAssetIds = new Set(assets.map((a) => a.id));
+    const missingAssetIds = allAssociateAssetIds.filter((id) => !existingAssetIds.has(id));
+    if (missingAssetIds.length > 0) {
+      const missingAssets = await u
+        .db("o_assets")
+        .leftJoin("o_image", "o_image.id", "o_assets.imageId")
+        .whereIn("o_assets.id", missingAssetIds)
+        .select("o_assets.id", "o_assets.type", "o_assets.name", "o_image.filePath");
+      for (const a of missingAssets) {
+        assets.push({ id: a.id, type: a.type, name: a.name, filePath: a.filePath });
+      }
+    }
+
     const assetsNotAudioIds = assets.filter((i) => i.type == "audio").map((i) => i.id);
 
     const assets2Audio = await u
@@ -151,6 +166,13 @@ export default router.post(
     }
 
     const artStyle = projectData?.artStyle || "无";
+
+    // 将 filePath 转为完整 URL
+    for (const asset of assets) {
+      if (asset.filePath) {
+        asset.fileUrl = await u.oss.getFileUrl(asset.filePath);
+      }
+    }
           console.log("%c Line:158 🍢", "background:#ffdd4d",assets);
 
     const visualManual = u.getArtPrompt(artStyle, "art_skills", "art_storyboard_video");
@@ -159,12 +181,16 @@ export default router.post(
 
           **资产信息**（角色、场景、道具、音频):${assets
             .filter((i) => i.filePath)
-            .map((i) => `[${i.id},${i.type},${i.name} ${assetsAudioRecord[i.id] ? `audio:${assetsAudioRecord[i.id]}` : ""} ] `)
+            .map((i) => `[${i.id},${i.type},${i.name}${i.fileUrl ? `,img:${i.fileUrl}` : ""} ${assetsAudioRecord[i.id] ? `audio:${assetsAudioRecord[i.id]}` : ""} ] `)
             .join("，")},
           **分镜信息**：${storyboard.map(
             (i) => `<storyboardItem
   videoDesc='${i.videoDesc}'
+  prompt='${i.prompt || ""}'
+  track='${i.track || ""}'
   duration='${i.duration}'
+  associateAssetsIds="${JSON.stringify(i.associateAssetsIds || [])}"
+  shouldGenerateImage="${i.shouldGenerateImage !== false}"
 ></storyboardItem>`,
           )},
           `;
